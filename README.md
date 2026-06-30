@@ -15,13 +15,17 @@ adkit/
 ├── adkit.py              # Point d'entrée unique (dispatch)
 ├── adkit/
 │   ├── __init__.py
-│   ├── core.py           # Runner (exécution loggée) + moteur de highlights
+│   ├── core.py           # Runner (exécution loggée + confirmation) + highlights
 │   ├── auth.py           # credentials, faketime, résolution FQDN
+│   ├── crack.py          # reformatage de hashs (Werkzeug -> hashcat)
 │   ├── enum.py           # stages d'énumération + plan d'exploitation
 │   ├── orchestrator.py   # pipeline d'énumération complet
 │   └── playbooks/
-│       ├── __init__.py   # registre PLAYBOOKS
-│       └── quickwins.py  # playbook quick-wins
+│       ├── __init__.py       # registre PLAYBOOKS
+│       ├── quickwins.py      # checks à fort ROI
+│       ├── adcs.py           # exploitation ESC1-ESC8 (certipy)
+│       ├── mssql.py          # énum + abus MSSQL (impersonation)
+│       └── badsuccessor.py   # exploitation dMSA (Windows Server 2025)
 └── README.md
 ```
 
@@ -33,7 +37,9 @@ playbooks réutilisent cette infra plutôt que de la dupliquer.
 
 Outils attendus dans le `PATH` (installés séparément) :
 `nmap`, `netexec` (nxc), `bloodyAD`, `bloodhound-python`, `certipy`,
-et `faketime` + `ntpdate` pour la synchro d'horloge Kerberos.
+`mssqlclient.py` (impacket), et `faketime` + `ntpdate` pour la synchro
+d'horloge Kerberos. `hashcat` est utile côté cassage offline (hashs
+reformatés par `crack.py`).
 
 Le script ne plante pas si un binaire manque : l'étape est marquée
 `missing_binary` et le pipeline continue.
@@ -58,6 +64,12 @@ Le script ne plante pas si un binaire manque : l'étape est marquée
 
 # Playbook ADCS (ESC1-ESC8) avec confirmation par action
 ./adkit.py playbook adcs 10.10.10.5 -d corp.local -u jdoe -p 'pass'
+
+# Playbook MSSQL (énum + impersonation)
+./adkit.py playbook mssql 10.10.10.5 -u kevin -p 'pass' --local-auth
+
+# Playbook BadSuccessor (dMSA, Windows Server 2025)
+./adkit.py playbook badsuccessor 10.10.10.5 -d corp.local -u jdoe -p 'pass'
 
 # Plan de password spray (généré, non exécuté)
 ./adkit.py playbook quickwins 10.10.10.5 -d corp.local -u jdoe -p 'pass' \
@@ -172,7 +184,8 @@ Chaque run produit un dossier de loot horodaté contenant :
 - `summary.json` — récap machine-readable pour chaîner d'autres outils
 - `hosts_entry.txt` — entrée `/etc/hosts` proposée
 - `exploit_plan.txt` — plan d'abus BloodyAD (depuis `get writable --detail`)
-- pour les playbooks : `spray_plan.txt`, `users.txt`, hashs, etc.
+- selon le playbook : `spray_plan.txt`, `users.txt`, `esc8_plan.txt`,
+  `werkzeug_hashes_hashcat.txt`, `<dmsa>$.ccache`, hashs récupérés, etc.
 
 Le plan d'exploitation et le plan de spray **ne sont jamais exécutés** : ce
 sont des commandes prêtes à copier que l'opérateur valide lui-même.
